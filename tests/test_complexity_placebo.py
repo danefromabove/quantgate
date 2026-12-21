@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 from quantgate import ma2_placebo_test
 
 
@@ -31,3 +32,12 @@ def test_ma2_placebo_detects_nonlinear_signal():
 
     res = ma2_placebo_test(r, _nl_sharpe, n_boot=150, seed=22)
     assert res["p_value"] < 0.05, f"Expected strong detection of nonlinear signal, got p={res['p_value']}"
+
+
+def test_ma2_placebo_constant_series_and_errors():
+    res = ma2_placebo_test(np.ones(40), lambda x: float(np.std(x)), n_boot=25, seed=1)
+    assert res["ma2_theta"] == (0.0, 0.0)
+    with pytest.raises(ValueError, match="at least 20"):
+        ma2_placebo_test(np.zeros(10), lambda x: 0.0)
+    with pytest.raises(ValueError, match="n_boot"):
+        ma2_placebo_test(np.zeros(30), lambda x: 0.0, n_boot=5)

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "quantgate"
-version = "0.1.0"
+version = "0.2.0.dev0"
 description = "Validated Python toolkit for multiple-testing, backtest overfitting (CSCV/PBO), complexity placebos, staggered DiD, and debiased LLM-OLS econometrics."
 readme = "README.md"
 license = "MIT"

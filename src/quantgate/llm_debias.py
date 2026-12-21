@@ -4,7 +4,6 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 import statsmodels.api as sm
-from scipy import optimize
 
 
 def _cohen_kappa_binary(y_true: np.ndarray, y_pred: np.ndarray) -> float:
@@ -68,7 +67,6 @@ def debiased_llm_ols(
     # Using score residuals evaluated at beta_val
     Sg = Xg_val * (Y_val - Xg_val @ beta_val)[:, None]       # (m, p)
     Sl_val = Xl_val * (Y_val - Xl_val @ beta_val)[:, None]   # (m, p)
-    Sl_all = Xl * (Y - Xl @ beta_val)[:, None]               # (n, p)
 
     # Optimal scalar lambda per PPI++ (Angelopoulos et al. 2023)
     if tune_lambda:
@@ -98,7 +96,6 @@ def debiased_llm_ols(
     H_inv = np.linalg.inv(A_deb)
     Sg_d = Xg_val * (Y_val - Xg_val @ beta_deb)[:, None]
     Sl_val_d = Xl_val * (Y_val - Xl_val @ beta_deb)[:, None]
-    Sl_all_d = Xl * (Y - Xl @ beta_deb)[:, None]
 
     # Exact variance decomposition across U (size n-m) and V (size m)
     # g_hat = ((n-m)/n)*mean_U(lam*Sl) + mean_V(Sg - (lam*(n-m)/n)*Sl)

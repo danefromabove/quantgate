@@ -1,5 +1,6 @@
 import numpy as np
 import pandas as pd
+import pytest
 from quantgate import debiased_llm_ols
 
 
@@ -49,3 +50,35 @@ def test_debiased_llm_ols_binary_diagnostics():
     diag = res["validation_diagnostics"]
     assert "cohen_kappa" in diag and "f1_binary" in diag
     assert 0.55 < diag["cohen_kappa"] < 0.90
+
+
+def test_debiased_llm_ols_untuned_lambda_and_errors():
+    rng = np.random.default_rng(5)
+    n = 80
+    xt = rng.normal(size=n)
+    y = 1.0 + xt + rng.normal(0, 0.4, size=n)
+    xl = xt + rng.normal(0, 0.3, size=n)
+    xg = np.full(n, np.nan)
+    xg[:25] = xt[:25]
+    df = pd.DataFrame({"y": y, "xl": xl, "xg": xg})
+    res = debiased_llm_ols(df, "y", "xl", "xg", tune_lambda=False)
+    assert res["lambda_used"] == 1.0
+
+    # Degenerate zero-variance constant binary case for kappa edge branch
+    from quantgate.llm_debias import _cohen_kappa_binary
+    assert _cohen_kappa_binary(np.ones(10), np.ones(10)) == 1.0
+    assert _cohen_kappa_binary(np.ones(10), np.zeros(10)) == 0.0
+
+    df_na = df.copy()
+    df_na.loc[0, "y"] = np.nan
+    with pytest.raises(ValueError, match="non-null"):
+        debiased_llm_ols(df_na, "y", "xl", "xg")
+    df_small = df.copy()
+    df_small["xg"] = np.nan
+    df_small.loc[:3, "xg"] = 1.0
+    with pytest.raises(ValueError, match="too small"):
+        debiased_llm_ols(df_small, "y", "xl", "xg")
+    df_full = df.copy()
+    df_full["xg"] = xt
+    with pytest.raises(ValueError, match="unlabeled"):
+        debiased_llm_ols(df_full, "y", "xl", "xg")

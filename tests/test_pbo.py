@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 from quantgate import cscv_pbo
 
 
@@ -23,3 +24,23 @@ def test_pbo_low_with_genuine_signal():
     assert res["pbo"] <= 0.10, f"Expected PBO <= 0.10 with genuine alpha, got {res['pbo']}"
     assert res["prob_oos_loss"] <= 0.05
     assert res["recommended_weight"] >= 0.90
+
+
+def test_pbo_mean_metric_exact_enum_zero_var_and_errors():
+    mat = np.zeros((60, 3))
+    mat[:, 1] = 0.005
+    res_mean = cscv_pbo(mat, n_submatrices=6, metric="mean", max_combinations=100)
+    assert res_mean["n_combinations"] == res_mean["total_possible_combinations"] == 20
+    assert res_mean["oos_degradation_slope"] == 0.0
+    assert res_mean["pbo"] == 0.0
+
+    with pytest.raises(ValueError, match="Unsupported metric"):
+        cscv_pbo(mat, n_submatrices=6, metric="sortino")
+    with pytest.raises(ValueError, match="2D"):
+        cscv_pbo(np.zeros(40))
+    with pytest.raises(ValueError, match="At least 2"):
+        cscv_pbo(np.zeros((40, 1)))
+    with pytest.raises(ValueError, match="even integer"):
+        cscv_pbo(mat, n_submatrices=5)
+    with pytest.raises(ValueError, match="Need at least"):
+        cscv_pbo(mat[:10], n_submatrices=6)
