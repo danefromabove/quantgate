@@ -21,3 +21,16 @@ jobs:
         run: pip install -e ".[dev]"
       - name: Run Monte Carlo & unit tests
         run: pytest -v
+
+  packaging:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build wheel/sdist and validate metadata
+        run: |
+          pip install --upgrade build twine
+          python -m build
+          twine check dist/*

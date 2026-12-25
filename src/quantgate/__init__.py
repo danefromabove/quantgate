@@ -8,7 +8,7 @@ from .pbo import cscv_pbo
 from .reporting import format_gate_summary, results_to_json
 from .validation import validate_panel_frame, validate_returns_matrix
 
-__version__ = "0.2.0.dev0"
+__version__ = "0.2.0"
 __all__ = [
     "__version__",
     "hlz_adjust",

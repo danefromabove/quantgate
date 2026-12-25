@@ -1,9 +1,10 @@
 cff-version: 1.2.0
 message: "If you use quantgate in academic research or validation audits, please cite it using the metadata below."
 title: "quantgate: A Validated Python Toolkit for Multiple-Testing, Backtest Overfitting, Complexity Placebos, Staggered DiD, and Debiased LLM-OLS"
-version: 0.1.0
-date-released: 2026-12-21
+version: 0.2.0
+date-released: 2026-12-25
 license: MIT
+repository-code: "https://github.com/danefromabove/quantgate"
 authors:
   - family-names: "Author"
     given-names: "Independent Researcher"

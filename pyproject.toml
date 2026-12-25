@@ -4,19 +4,36 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "quantgate"
-version = "0.2.0.dev0"
+version = "0.2.0"
 description = "Validated Python toolkit for multiple-testing, backtest overfitting (CSCV/PBO), complexity placebos, staggered DiD, and debiased LLM-OLS econometrics."
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.10"
 authors = [{name = "Independent Researcher"}]
 keywords = ["econometrics", "quantitative-finance", "multiple-testing", "pbo", "difference-in-differences", "llm-debiasing"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Science/Research",
+    "Intended Audience :: Financial and Insurance Industry",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Scientific/Engineering :: Mathematics",
+    "Topic :: Office/Business :: Financial :: Investment",
+]
 dependencies = [
     "numpy>=1.26",
     "scipy>=1.11",
     "pandas>=2.1",
     "statsmodels>=0.14",
 ]
+
+[project.urls]
+Homepage = "https://github.com/danefromabove/quantgate"
+Repository = "https://github.com/danefromabove/quantgate"
+Issues = "https://github.com/danefromabove/quantgate/issues"
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0"]
