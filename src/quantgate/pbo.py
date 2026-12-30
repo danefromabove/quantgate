@@ -28,6 +28,7 @@ def cscv_pbo(
     metric: str = "sharpe",
     max_combinations: int = 1000,
     seed: int = 42,
+    embargo: int = 0,
 ) -> dict:
     """Compute Probability of Backtest Overfitting (PBO) using CSCV.
 
@@ -53,10 +54,15 @@ def cscv_pbo(
         raise ValueError("n_submatrices must be an even integer >= 4.")
     if T < n_submatrices * 2:
         raise ValueError(f"Need at least {n_submatrices * 2} observations for {n_submatrices} submatrices.")
+    if not np.all(np.isfinite(M)):
+        raise ValueError("returns_matrix contains NaN or infinite values.")
 
     usable_T = (T // n_submatrices) * n_submatrices
     M_use = M[T - usable_T :]
     blocks = np.split(M_use, n_submatrices, axis=0)
+    blk_len = blocks[0].shape[0]
+    if not (0 <= int(embargo) < max(blk_len // 2, 1)):
+        raise ValueError("embargo must lie in [0, block_length // 2).")
     half = n_submatrices // 2
 
     total_combos = math.comb(n_submatrices, half)
@@ -65,23 +71,42 @@ def cscv_pbo(
     if total_combos <= max_combinations:
         combos = list(itertools.combinations(range(n_submatrices), half))
     else:
-        seen = set()
+        if max_combinations < 2:
+            raise ValueError("max_combinations must be >= 2 for symmetric CSCV sampling.")
+        target_even = (max_combinations // 2) * 2
+        full_set = frozenset(range(n_submatrices))
+        seen: set[tuple[int, ...]] = set()
         combos = []
-        while len(combos) < max_combinations:
+        while len(combos) < target_even:
             c = tuple(sorted(rng.choice(n_submatrices, size=half, replace=False).tolist()))
-            if c not in seen:
-                seen.add(c)
-                combos.append(c)
+            if c in seen:
+                continue
+            comp = tuple(sorted(full_set.difference(c)))
+            seen.add(c)
+            seen.add(comp)
+            combos.append(c)
+            if comp != c and len(combos) < target_even:
+                combos.append(comp)
 
     all_idx = set(range(n_submatrices))
     logits = np.empty(len(combos), dtype=float)
     is_best_scores = np.empty(len(combos), dtype=float)
     oos_selected_scores = np.empty(len(combos), dtype=float)
+    emb = int(embargo)
 
     for k, is_blocks in enumerate(combos):
-        oos_blocks = tuple(sorted(all_idx.difference(is_blocks)))
+        is_set = set(is_blocks)
+        oos_blocks = tuple(sorted(all_idx.difference(is_set)))
         J = np.vstack([blocks[i] for i in is_blocks])
-        J_bar = np.vstack([blocks[i] for i in oos_blocks])
+        if emb > 0:
+            oos_parts = []
+            for i in oos_blocks:
+                lo = emb if (i - 1) in is_set else 0
+                hi = blk_len - (emb if (i + 1) in is_set else 0)
+                oos_parts.append(blocks[i][lo:hi])
+            J_bar = np.vstack(oos_parts)
+        else:
+            J_bar = np.vstack([blocks[i] for i in oos_blocks])
 
         r_is = _score_matrix(J, metric)
         r_oos = _score_matrix(J_bar, metric)
@@ -97,6 +122,7 @@ def cscv_pbo(
         logits[k] = math.log(omega / (1.0 - omega))
 
     pbo = float(np.mean(logits <= 0.0))
+    pbo_strict = float(np.mean(logits < 0.0))
     prob_oos_loss = float(np.mean(oos_selected_scores < 0.0))
 
     if np.std(is_best_scores) > 1e-12:
@@ -106,6 +132,7 @@ def cscv_pbo(
 
     return {
         "pbo": pbo,
+        "pbo_strict": pbo_strict,
         "logits": logits,
         "is_best_scores": is_best_scores,
         "oos_selected_scores": oos_selected_scores,

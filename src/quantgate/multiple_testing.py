@@ -26,13 +26,13 @@ def hlz_adjust(
         Degrees of freedom for Student-t p-values. If None, uses standard normal.
     """
     t = np.asarray(t_stats, dtype=float)
-    if t.ndim != 1 or t.size == 0:
-        raise ValueError("t_stats must be a non-empty 1D array.")
+    if t.ndim != 1 or t.size == 0 or not np.all(np.isfinite(t)):
+        raise ValueError("t_stats must be a non-empty 1D array of finite values.")
+    if not (0.0 < float(alpha) < 1.0):
+        raise ValueError("alpha must lie strictly in (0, 1).")
     m = t.size
-    if df is None:
-        pvals = 2.0 * stats.norm.sf(np.abs(t))
-    else:
-        pvals = 2.0 * stats.t.sf(np.abs(t), df=df)
+    dist = stats.norm if df is None else stats.t(df)
+    pvals = 2.0 * dist.sf(np.abs(t))
 
     order = np.argsort(pvals)
     ranked_p = pvals[order]
@@ -69,7 +69,13 @@ def hlz_adjust(
         "n_rejected": int(np.sum(rejected)),
         "hlz_t3_pass": hlz_3_pass,
         "n_hlz_t3_pass": int(np.sum(hlz_3_pass)),
-        "critical_t_equivalent": float(stats.norm.isf(alpha / (2.0 * m))) if method_low == "bonferroni" else float(np.min(np.abs(t[rejected]))) if np.any(rejected) else float("inf"),
+        "critical_t_equivalent": (
+            float(dist.isf(alpha / (2.0 * m)))
+            if method_low == "bonferroni"
+            else float(np.min(np.abs(t[rejected])))
+            if np.any(rejected)
+            else float("inf")
+        ),
     }
 
 
@@ -182,7 +188,8 @@ def empirical_bayes_fdr(
         # Mixture marginal posterior variance: E[Var] + Var[E]
         post_var = post_prob_signal * (post_var_cond + (1.0 - post_prob_signal) * (post_mean_cond ** 2))
         post_std = np.sqrt(np.maximum(post_var, 0.0))
-        lfsr = local_fdr
+        sd_cond = np.sqrt(np.maximum(post_var_cond, 1e-300))
+        lfsr = local_fdr + post_prob_signal * stats.norm.cdf(-np.abs(post_mean_cond) / sd_cond)
 
     order = np.argsort(local_fdr)
     cum_fdr_sorted = np.cumsum(local_fdr[order]) / np.arange(1, est.size + 1, dtype=float)

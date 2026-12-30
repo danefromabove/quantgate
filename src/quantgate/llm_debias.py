@@ -28,6 +28,8 @@ def debiased_llm_ols(
 
     Addresses non-classical, covariate-correlated LLM measurement error highlighted
     by Ludwig, Mullainathan & Rambachan (Annual Review of Economics, 2026).
+    Requires the gold-labelled validation subset V to be a simple random sample
+    (MCAR); non-uniform active labelling probabilities require an IPW rectifier.
 
     Solves the unbiased rectified normal equation over full data (N) and random
     human validation set (V, where `gold_col` is non-null):
@@ -68,13 +70,19 @@ def debiased_llm_ols(
     Sg = Xg_val * (Y_val - Xg_val @ beta_val)[:, None]       # (m, p)
     Sl_val = Xl_val * (Y_val - Xl_val @ beta_val)[:, None]   # (m, p)
 
-    # Optimal scalar lambda per PPI++ (Angelopoulos et al. 2023)
+    # Optimal scalar lambda per PPI++ (Angelopoulos et al. 2023) targeting coef index 1.
+    # Because the full sample N = U U V includes V, w_u * (1 + m / n_u) == 1 identically,
+    # so minimizing Var(beta_deb[1]) yields lambda* = Cov(z_g, z_l) / Var(z_l).
+    A_val_g = (Xg_val.T @ Xg_val) / m
     if tune_lambda:
-        ratio = m / n
-        cov_tr = float(np.trace(np.cov(Sg.T, Sl_val.T)[:p, p:]))
-        var_tr = float(np.trace(np.cov(Sl_val.T)))
-        if var_tr > 1e-12:
-            lam = float(np.clip(cov_tr / ((1.0 + ratio) * var_tr), 0.0, 1.0))
+        e1 = np.zeros(p, dtype=float)
+        e1[1] = 1.0
+        h_row1 = np.linalg.lstsq(A_val_g, e1, rcond=None)[0]
+        z_g = Sg @ h_row1
+        z_l = Sl_val @ h_row1
+        var_zl = float(np.var(z_l, ddof=1))
+        if var_zl > 1e-12:
+            lam = float(np.clip(np.cov(z_g, z_l, ddof=1)[0, 1] / var_zl, 0.0, 1.0))
         else:
             lam = 0.0
     else:
@@ -83,7 +91,6 @@ def debiased_llm_ols(
     # Closed-form rectified normal equation solution
     A_full = (Xl.T @ Xl) / n
     b_full = (Xl.T @ Y) / n
-    A_val_g = (Xg_val.T @ Xg_val) / m
     b_val_g = (Xg_val.T @ Y_val) / m
     A_val_l = (Xl_val.T @ Xl_val) / m
     b_val_l = (Xl_val.T @ Y_val) / m

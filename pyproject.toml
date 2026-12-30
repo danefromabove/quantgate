@@ -32,11 +32,12 @@ dependencies = [
 
 [project.urls]
 Homepage = "https://github.com/danefromabove/quantgate"
+Documentation = "https://github.com/danefromabove/quantgate#readme"
 Repository = "https://github.com/danefromabove/quantgate"
 Issues = "https://github.com/danefromabove/quantgate/issues"
 
 [project.optional-dependencies]
-dev = ["pytest>=8.0"]
+dev = ["pytest>=8.0", "pytest-cov>=5.0"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

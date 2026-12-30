@@ -50,6 +50,8 @@ def validate_panel_frame(
         raise ValueError(f"Outcome column '{outcome_col}' contains missing values.")
     if covariates and df[covariates].isna().any().any():
         raise ValueError("Covariate columns contain missing values.")
+    if (df.groupby(unit_col)[group_col].nunique(dropna=False) > 1).any():
+        raise ValueError(f"'{group_col}' must be time-invariant within each unit (absorbing treatment).")
 
     n_units = int(df[unit_col].nunique())
     n_times = int(df[time_col].nunique())

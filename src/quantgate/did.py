@@ -28,6 +28,8 @@ def staggered_did_att(
 
     work = df[[unit_col, time_col, group_col, outcome_col] + (covariates or [])].copy()
     work[group_col] = work[group_col].fillna(never_treated_value)
+    if (work.groupby(unit_col)[group_col].nunique(dropna=False) > 1).any():
+        raise ValueError(f"'{group_col}' must be time-invariant within each unit (absorbing treatment).")
 
     units = np.sort(work[unit_col].unique())
     times = np.sort(work[time_col].unique())
@@ -140,16 +142,28 @@ def staggered_did_att(
     gt_df["unif_ci_low"] = gt_df["att"] - c_unif * se_gt
     gt_df["unif_ci_high"] = gt_df["att"] + c_unif * se_gt
 
-    # Dynamic event-study aggregation with strictly non-negative cohort weights
+    # Dynamic event-study aggregation with cohort-weight influence function (wif, CS 2021)
+    def _aggregate_cells(idxs: np.ndarray) -> tuple[float, np.ndarray]:
+        cohorts = gt_df["group"].to_numpy()[idxs]
+        att_k = gt_df["att"].to_numpy(dtype=float)[idxs]
+        d_mat = np.column_stack([(unit_groups == g).astype(float) for g in cohorts])
+        p_vec = np.mean(d_mat, axis=0)
+        s_tot = float(np.sum(p_vec))
+        w_vec = p_vec / s_tot
+        dev = d_mat - p_vec[None, :]
+        wif = dev / s_tot - np.outer(np.sum(dev, axis=1), p_vec) / (s_tot ** 2)
+        att_agg = float(w_vec @ att_k)
+        psi_agg = (IF[:, idxs] @ w_vec) + (wif @ att_k)
+        return att_agg, psi_agg
+
     dyn_rows = []
+    psi_e_cols = []
     for e in sorted(gt_df["event_time"].unique()):
         sub = gt_df["event_time"] == e
-        idxs = np.where(sub.to_numpy())[0]
-        w = gt_df.loc[sub, "n_treated"].to_numpy(dtype=float)
-        w = w / np.sum(w)
-        att_e = float(np.dot(w, gt_df.loc[sub, "att"].to_numpy(dtype=float)))
-        psi_e = IF[:, idxs] @ w
+        idxs = np.flatnonzero(sub.to_numpy())
+        att_e, psi_e = _aggregate_cells(idxs)
         se_e = float(np.std(psi_e, ddof=1) / np.sqrt(n_units))
+        psi_e_cols.append(psi_e)
         dyn_rows.append({
             "event_time": e,
             "att": att_e,
@@ -159,14 +173,18 @@ def staggered_did_att(
             "n_cohorts": int(len(idxs)),
         })
     dyn_df = pd.DataFrame(dyn_rows)
+    se_e_vec = dyn_df["se"].to_numpy(dtype=float)
+    boot_e = (mult @ np.column_stack(psi_e_cols)) / n_units
+    sup_e = np.max(np.abs(boot_e / np.where(se_e_vec > 1e-12, se_e_vec, 1.0)[None, :]), axis=1)
+    c_unif_e = float(np.quantile(sup_e, 0.95))
+    dyn_df["unif_ci_low"] = dyn_df["att"] - c_unif_e * se_e_vec
+    dyn_df["unif_ci_high"] = dyn_df["att"] + c_unif_e * se_e_vec
 
-    # Overall post-treatment ATT (strictly non-negative cohort-time weights)
-    post_mask = (gt_df["event_time"] >= 0).to_numpy()
-    post_idx = np.where(post_mask)[0]
-    w_all = gt_df.loc[post_mask, "n_treated"].to_numpy(dtype=float)
-    w_all = w_all / np.sum(w_all)
-    att_overall = float(np.dot(w_all, gt_df.loc[post_mask, "att"].to_numpy(dtype=float)))
-    psi_all = IF[:, post_idx] @ w_all
+    # Overall post-treatment ATT (strictly non-negative cohort-time weights + wif)
+    post_idx = np.flatnonzero((gt_df["event_time"] >= 0).to_numpy())
+    if post_idx.size == 0:
+        raise ValueError("No post-treatment cells available for overall ATT.")
+    att_overall, psi_all = _aggregate_cells(post_idx)
     se_overall = float(np.std(psi_all, ddof=1) / np.sqrt(n_units))
 
     return {
@@ -176,6 +194,7 @@ def staggered_did_att(
         "overall_se": se_overall,
         "overall_ci": (att_overall - 1.96 * se_overall, att_overall + 1.96 * se_overall),
         "uniform_crit_val": c_unif,
+        "event_study_uniform_crit_val": c_unif_e,
         "control_group": control_group,
         "n_units": int(n_units),
     }
